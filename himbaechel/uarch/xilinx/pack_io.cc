@@ -1948,6 +1948,22 @@ void XC7Packer::pack_cfg()
         bool is_single_site_config_primitive =
                 ci->type.in(id_DCIRESET_DCIRESET, id_DNA_PORT_DNA_PORT, id_EFUSE_USR_EFUSE_USR, id_ICAP_ICAP,
                             id_FRAME_ECC_FRAME_ECC, id_STARTUP_STARTUP, id_USR_ACCESS_USR_ACCESS);
+        // An ICAP has two sites, ICAP_X0Y0 and ICAP_X0Y1. Vivado places an ICAPE2 on ICAP_X0Y1, and
+        // the ICAP.IN_USE bits of CFG_CENTER_MID enable that port: on ICAP_X0Y0 (the first site
+        // preplace_unique finds) the port does not answer, an IDCODE read gives 0 (measured on an
+        // XC7A200T). A design that pins the site keeps it.
+        const bool icap_left_unplaced = ci->type == id_ICAP_ICAP && !ci->attrs.count(id_BEL) && ci->bel == BelId();
+        if (icap_left_unplaced) {
+            for (auto bel : ctx->getBels()) {
+                const bool is_the_icap_x0y1_site =
+                        ctx->getBelType(bel) == id_ICAP_ICAP &&
+                        uarch->get_site_name(uarch->get_bel_site(bel)) == ctx->id("ICAP_X0Y1");
+                if (is_the_icap_x0y1_site && ctx->checkBelAvail(bel)) {
+                    ctx->bindBel(bel, ci, STRENGTH_LOCKED);
+                    break;
+                }
+            }
+        }
         if (is_single_site_config_primitive)
             preplace_unique(ci);
     }

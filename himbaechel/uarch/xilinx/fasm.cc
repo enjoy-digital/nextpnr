@@ -3426,6 +3426,17 @@ struct FasmBackend
                 write_bit("DCIRESET.ENABLED");
             if (ci->type == id_ICAP_ICAP) {
                 push("ICAP");
+                // The enable of the port: ICAP.IN_USE is the one of ICAP_X0Y1, where Vivado (and the
+                // packer) places an ICAPE2. Without it the port reads 0. ICAP_X0Y0 has enable bits
+                // of its own (26_2205 27_2206 27_2207 in Vivado builds), not in the database.
+                IdString icap_site = uarch->get_site_name(uarch->get_bel_site(ci->bel));
+                const bool on_icap_x0y1 = icap_site == ctx->id("ICAP_X0Y1");
+                if (on_icap_x0y1)
+                    write_bit("IN_USE");
+                else
+                    log_warning("ICAPE2 '%s' on %s: the enable of this site is not in the database, the port "
+                                "will not answer (use ICAP_X0Y1).\n",
+                                ci->name.c_str(ctx), icap_site.c_str(ctx));
                 std::string width = str_or_default(ci->params, id_ICAP_WIDTH, "X32");
                 bool invalid_width = width != "X32" && width != "X16" && width != "X8";
                 if (invalid_width)
